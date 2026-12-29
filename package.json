@@ -1,0 +1,11 @@
+{
+  "name": "3dvita-web",
+  "version": "0.1.0",
+  "description": "3D-VITA in the browser: a sensory substitution device that turns what the camera sees into 3D sound",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "python3 -m http.server 5180 --bind 127.0.0.1",
+    "test": "node --test"
+  }
+}

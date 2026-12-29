@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>3D-VITA</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <h1>3D-VITA</h1>
+      <p>3D Visual Information To Audio. Put on headphones, press Start and listen to what the camera sees.</p>
+    </header>
+
+    <main>
+      <section class="stage-column">
+        <div id="stage">
+          <canvas id="view" width="160" height="120"></canvas>
+          <canvas id="overlay" width="640" height="480"></canvas>
+          <canvas id="depth-view" width="160" height="120" hidden></canvas>
+        </div>
+        <div class="bar">
+          <button id="toggle" type="button">Start</button>
+          <span id="status">Stopped</span>
+        </div>
+        <div class="meters" aria-hidden="true">
+          <span>L</span>
+          <div class="meter"><div id="meter-left"></div></div>
+          <span>R</span>
+          <div class="meter"><div id="meter-right"></div></div>
+        </div>
+        <p id="stats"></p>
+      </section>
+
+      <section class="controls">
+        <label>
+          Source
+          <select id="source">
+            <option value="demo">Test scene</option>
+            <option value="camera">Camera</option>
+          </select>
+        </label>
+        <label>
+          Superpixels
+          <select id="superpixels">
+            <option value="12">12</option>
+            <option value="20" selected>20</option>
+            <option value="35">35</option>
+            <option value="48">48</option>
+            <option value="63">63</option>
+          </select>
+        </label>
+        <label>
+          Sound placement
+          <select id="panning">
+            <option value="HRTF">3D (HRTF)</option>
+            <option value="equalpower">Stereo</option>
+          </select>
+        </label>
+        <label class="check">
+          <input id="depth" type="checkbox" checked />
+          Use depth
+          <small>The camera has no depth sensor, so this downloads a model that estimates it.</small>
+        </label>
+        <label class="check">
+          <input id="borders" type="checkbox" checked />
+          Show superpixel borders
+        </label>
+
+        <label>
+          Volume <output id="volume-value"></output>
+          <input id="volume" type="range" min="0" max="1" step="0.01" value="0.6" />
+        </label>
+        <label>
+          Width of the sound stage <output id="spread-value"></output>
+          <input id="spread" type="range" min="1" max="3" step="0.05" value="1.5" />
+          <small>1 places sounds where the camera sees them. Higher stretches the view around your head.</small>
+        </label>
+        <label>
+          Background level <output id="floor-value"></output>
+          <input id="floor" type="range" min="0" max="1" step="0.01" value="0.15" />
+          <small>How loud a patch is when nothing about it changes or stands out. 1 plays everything, all the time.</small>
+        </label>
+        <label>
+          Distance pulse <output id="pulse-value"></output>
+          <input id="pulse" type="range" min="0" max="1" step="0.01" value="0.3" />
+          <small>Sounds pulse faster the closer they are.</small>
+        </label>
+        <label>
+          Superpixel compactness <output id="compactness-value"></output>
+          <input id="compactness" type="range" min="2" max="30" step="1" value="10" />
+          <small>Low follows colour edges, high stays close to a grid.</small>
+        </label>
+      </section>
+    </main>
+
+    <script type="module" src="src/main.js"></script>
+  </body>
+</html>
