@@ -119,12 +119,12 @@ export class DemoSource {
   stop() {}
 }
 
-function grey(distance) {
+export function grey(distance) {
   const v = Math.round((distance / 8) * 255);
   return `rgb(${v},${v},${v})`;
 }
 
-function makeSpeckle(size) {
+export function makeSpeckle(size) {
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;

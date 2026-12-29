@@ -123,3 +123,22 @@ test('a still scene fades to the floor, nothing blows up', () => {
   const loudest = voiceLevel(20);
   for (let k = 0; k < 20; k++) assert.ok(params[k * PARAMS + P_GAIN] <= loudest * DEFAULTS.floor * 1.5);
 });
+
+test('experiment scoring', async () => {
+  // experiment.js imports sources.js, which only touches the DOM when used.
+  const { binomialTail, summarise } = await import('../src/experiment.js');
+  assert.ok(Math.abs(binomialTail(0, 10, 0.5) - 1) < 1e-12);
+  assert.ok(Math.abs(binomialTail(10, 10, 0.5) - 1 / 1024) < 1e-12);
+  assert.ok(Math.abs(binomialTail(8, 10, 0.5) - 56 / 1024) < 1e-12);
+
+  const trials = [];
+  for (let i = 0; i < 10; i++) {
+    trials.push({ inView: i >= 3, error: i >= 3 ? 10 : -80, seconds: 5, frames: 100, framesInView: 30 });
+  }
+  const s = summarise(trials);
+  assert.equal(s.hits, 7);
+  assert.ok(Math.abs(s.chance - 0.3) < 1e-12);
+  assert.equal(s.firstHalf, 2);
+  assert.equal(s.secondHalf, 5);
+  assert.equal(s.meanError, 31);
+});

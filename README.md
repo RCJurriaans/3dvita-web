@@ -6,13 +6,17 @@ This was my master thesis in 2014 ([original code](https://github.com/RCJurriaan
 
 ## Try it
 
+Open https://rcjurriaans.github.io/3dvita-web/, put on headphones and press Start. That link also works on a phone. (On an iPhone the silent switch mutes it, so flip that first.)
+
+It starts on a test scene: a small room with a few coloured things moving around at known distances. Switch Source to Camera to use the real one.
+
+To run it yourself:
+
 ```bash
 npm start
 ```
 
-Open http://127.0.0.1:5180, put on headphones and press Start. There is no build step and nothing to install.
-
-It starts on a test scene: a small room with a few coloured things moving around at known distances. Switch Source to Camera to use the real one. The camera only works on localhost or over https, so to try it on a phone the page has to be hosted somewhere.
+Then open http://127.0.0.1:5180. There is no build step and nothing to install. The camera only works on localhost or over https.
 
 ```bash
 npm test
@@ -42,12 +46,13 @@ The five notes are the colours' light frequencies moved down 40 octaves. Togethe
 
 ## What changed since 2014
 
-I went through every algorithm in the old code. Some were fine, some were slow, and two turned out to be plain bugs.
+I went through every algorithm in the old code. Some were fine, some were slow, and three turned out to be plain bugs.
 
-**The two bugs**
+**The three bugs**
 
 - The old code placed a sound at `x * depth * c` without subtracting the centre of the image. So the middle of the picture was not in front of you, it was about 31 degrees to the right. In the thesis I measured that subjects turned 30 degrees to the right for the middle stimulus and wrote it up as "a slight bias to the right". It was this line. There is a test for it now.
-- The thesis says blue is D♯5. The code played D♭5, a semitone above green's C5. Green and blue next to each other sounded sour. The thesis table is the right one.
+- The notes were off by one. The thesis says yellow B♭4, green C5, blue D♯5. The code had a six-note table with an A4 in it that should not have been used, so it played yellow as A4, green as B♭4 and blue as C5. Yellow and green ended up a semitone apart, which sounds sour. The thesis table is the right one.
+- Depth never reached the sound in metres. The depth image was rescaled to 0..1 and flipped for the bilateral filter and the screenshots, and that same image was then used as the distance. Everything sat between 0.6 and 1 m, with near things slightly further away than far things.
 
 **Segmentation**
 
@@ -76,6 +81,14 @@ The catch is that it gives relative depth. It knows what is in front of what, no
 
 I looked at background versus foreground detection as well. It needs a camera that stands still, and this one is on your head, so that does not work.
 
+## The experiment
+
+Source has a third option: "Experiment: find the red thing". It is the location task from chapter 5 of the thesis, on yourself.
+
+Something red is somewhere in a room that goes all the way around you. The picture is hidden. You turn until you think it is straight ahead and press the button. Turn by dragging, with the arrow keys, or on a phone by turning around yourself. After ten trials you get the same numbers as the thesis: how often it was in view when you pressed, what guessing would have scored, first five against last five, and a CSV.
+
+One difference with 2014: you get to see how far off you were after every trial. The thesis gave no feedback and suggested adding it.
+
 ## Is the browser fast enough?
 
 Yes. On my MacBook the whole vision pipeline takes 2 to 3 ms per frame for 20 superpixels. The depth model takes around 80 ms per depth frame on WebGPU, so roughly 12 depth updates per second next to full-rate colour.
@@ -86,7 +99,6 @@ Yes. On my MacBook the whole vision pipeline takes 2 to 3 ms per frame for 20 su
 - Not tried on a phone.
 - Nobody has listened to it with the 2014 experiments in mind. The numbers say left is left and near is loud. Whether it feels like something is there is a different question.
 - White balance. Warm room light pushes everything towards red and yellow, which made the 2014 experiment harder than it had to be.
-- The localisation experiment from the thesis could be built in as a small game, with a score.
 
 ## Layout
 
@@ -94,6 +106,7 @@ Yes. On my MacBook the whole vision pipeline takes 2 to 3 ms per frame for 20 su
 index.html, style.css   the page
 src/main.js             frame loop and controls
 src/sources.js          camera and test scene
+src/experiment.js       the location task
 src/color.js            sRGB to OKLab and HSV, hue to note bins
 src/slic.js             superpixels
 src/features.js         features per superpixel

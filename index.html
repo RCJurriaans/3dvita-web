@@ -18,6 +18,7 @@
           <canvas id="view" width="160" height="120"></canvas>
           <canvas id="overlay" width="640" height="480"></canvas>
           <canvas id="depth-view" width="160" height="120" hidden></canvas>
+          <p id="cover">Listen.</p>
         </div>
         <div class="bar">
           <button id="toggle" type="button">Start</button>
@@ -30,6 +31,19 @@
           <div class="meter"><div id="meter-right"></div></div>
         </div>
         <p id="stats"></p>
+
+        <div id="experiment" hidden>
+          <p id="exp-text"></p>
+          <div class="bar">
+            <button id="exp-answer" type="button">It is in front of me</button>
+            <label class="check">
+              <input id="exp-blind" type="checkbox" checked />
+              Hide the picture
+            </label>
+          </div>
+          <small>Turn by dragging the picture, with the left and right arrow keys, or on a phone by turning around. Space also answers.</small>
+          <div id="exp-results"></div>
+        </div>
       </section>
 
       <section class="controls">
@@ -38,6 +52,7 @@
           <select id="source">
             <option value="demo">Test scene</option>
             <option value="camera">Camera</option>
+            <option value="experiment">Experiment: find the red thing</option>
           </select>
         </label>
         <label>

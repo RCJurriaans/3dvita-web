@@ -9,9 +9,17 @@ export class AudioEngine {
     this.K = 0;
   }
 
+  // Call this straight from the tap or click. Safari on iOS only lets audio
+  // start from inside a user gesture, and by the time the camera prompt has
+  // been answered the gesture is gone.
+  unlock() {
+    if (!this.context) this.context = new AudioContext({ latencyHint: 'interactive' });
+    this.context.resume();
+  }
+
   async start(K, { panning = 'HRTF', volume = 0.6 } = {}) {
-    if (!this.context) {
-      this.context = new AudioContext({ latencyHint: 'interactive' });
+    this.unlock();
+    if (!this.master) {
       await this.context.audioWorklet.addModule(new URL('./synth-worklet.js', import.meta.url));
       this.master = this.context.createGain();
       this.limiter = this.context.createDynamicsCompressor();

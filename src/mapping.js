@@ -5,8 +5,8 @@ import { NOTE_COUNT } from './color.js';
 
 // Table 4.2 of the thesis: light frequency scaled down 40 octaves. Red G4,
 // yellow Bb4, green C5, blue Eb5, pink F5. Together that is Eb major
-// pentatonic, so any mix of colours is consonant. (The 2014 code played Db5
-// for blue, a semitone above green's C5. The thesis table is the right one.)
+// pentatonic, so any mix of colours is consonant. (The 2014 code was off by
+// one slot: yellow A4, green Bb4, blue C5. The thesis table is the right one.)
 export const NOTE_HZ = [392.0, 466.16, 523.25, 622.25, 698.46];
 
 // Layout of one voice in the parameter buffer.

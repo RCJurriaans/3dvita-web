@@ -76,6 +76,60 @@ main {
   border-radius: 4px;
 }
 
+#cover {
+  display: none;
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  place-items: center;
+  background: #000;
+  color: var(--muted);
+  font-size: 20px;
+}
+
+#stage {
+  touch-action: none;
+}
+
+#stage.blind #cover {
+  display: grid;
+}
+
+#experiment {
+  margin-top: 18px;
+  padding: 18px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+#experiment[hidden] {
+  display: none;
+}
+
+#exp-text {
+  margin: 0;
+  min-height: 2.9em;
+}
+
+#experiment .bar {
+  margin: 12px 0;
+}
+
+#exp-results table {
+  width: 100%;
+  margin: 12px 0;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+#exp-results th,
+#exp-results td {
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
 .bar {
   display: flex;
   align-items: center;

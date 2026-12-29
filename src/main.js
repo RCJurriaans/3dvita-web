@@ -5,6 +5,7 @@ import { mapVoices, voiceLevel, DEFAULTS, PARAMS, P_GAIN, NEAR, FAR } from './ma
 import { AudioEngine } from './audio.js';
 import { CameraSource, DemoSource } from './sources.js';
 import { MonoDepth } from './depth.js';
+import { Experiment } from './experiment.js';
 
 const LONG_SIDE = 160; // the frame is analysed at 160 px on its long side
 
@@ -22,6 +23,14 @@ const monoCtx = monoCanvas.getContext('2d', { willReadFrequently: true });
 const audio = new AudioEngine();
 const mono = new MonoDepth();
 const opts = { ...DEFAULTS };
+const experiment = new Experiment({
+  panel: $('experiment'),
+  text: $('exp-text'),
+  answer: $('exp-answer'),
+  blind: $('exp-blind'),
+  results: $('exp-results'),
+  stage: $('stage'),
+});
 
 let running = false;
 let source = null;
@@ -78,7 +87,8 @@ function buildPipeline(aspect) {
 async function start() {
   $('toggle').disabled = true;
   try {
-    source = $('source').value === 'camera' ? new CameraSource() : new DemoSource();
+    const kind = $('source').value;
+    source = kind === 'camera' ? new CameraSource() : kind === 'experiment' ? experiment.source : new DemoSource();
     setStatus(source instanceof CameraSource ? 'Waiting for the camera…' : 'Starting…');
     await source.start();
     pipeline = buildPipeline(source.aspect);
@@ -89,6 +99,7 @@ async function start() {
     stats = { frames: 0, visionMs: 0, since: startedAt };
     $('toggle').textContent = 'Stop';
     setStatus('Running');
+    if (source === experiment.source) experiment.begin();
     syncDepth();
     requestAnimationFrame(tick);
   } catch (error) {
@@ -102,6 +113,7 @@ async function start() {
 
 async function stop() {
   running = false;
+  experiment.end();
   mono.stop();
   if (source) source.stop();
   source = null;
@@ -145,6 +157,7 @@ function tick(now) {
   const p = pipeline;
   const began = performance.now();
 
+  experiment.frame(now);
   source.draw(viewCtx, p.width, p.height, (now - startedAt) / 1000);
   const image = viewCtx.getImageData(0, 0, p.width, p.height);
   convertFrame(image.data, p.frame);
@@ -249,12 +262,18 @@ function report(now) {
 }
 
 async function restart() {
+  if ($('source').value === 'experiment') experiment.requestMotion();
   if (!running) return;
   await stop();
   await start();
 }
 
-$('toggle').addEventListener('click', () => (running ? stop() : start()));
+$('toggle').addEventListener('click', () => {
+  if (running) return stop();
+  audio.unlock();
+  if ($('source').value === 'experiment') experiment.requestMotion();
+  return start();
+});
 $('source').addEventListener('change', restart);
 $('superpixels').addEventListener('change', restart);
 $('depth').addEventListener('change', syncDepth);
@@ -265,4 +284,4 @@ for (const id of ['spread', 'floor', 'pulse', 'compactness', 'volume']) {
 readControls();
 
 // Handy when poking at it from the console.
-window.vita = { audio, mono, opts, get pipeline() { return pipeline; } };
+window.vita = { audio, mono, opts, experiment, get pipeline() { return pipeline; } };
