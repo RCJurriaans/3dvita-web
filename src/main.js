@@ -5,9 +5,14 @@ import { mapVoices, voiceLevel, DEFAULTS, PARAMS, P_GAIN, NEAR, FAR } from './ma
 import { AudioEngine } from './audio.js';
 import { CameraSource, DemoSource } from './sources.js';
 import { MonoDepth } from './depth.js';
+import { EgoMotion } from './motion.js';
+import { makeGroups, groupPatches } from './groups.js';
 import { Experiment } from './experiment.js';
 
 const LONG_SIDE = 160; // the frame is analysed at 160 px on its long side
+// The camera gives 30 frames a second. A 120 Hz phone screen would otherwise
+// have us analyse every frame four times.
+const FRAME_MS = 1000 / 30;
 
 const $ = (id) => document.getElementById(id);
 const view = $('view');
@@ -37,6 +42,7 @@ let source = null;
 let pipeline = null;
 let startedAt = 0;
 let stats = { frames: 0, visionMs: 0, since: 0 };
+let lastFrame = 0;
 
 function setStatus(text) {
   $('status').textContent = text;
@@ -46,8 +52,9 @@ function readControls() {
   opts.spread = Number($('spread').value);
   opts.floor = Number($('floor').value);
   opts.pulse = Number($('pulse').value);
-  for (const id of ['spread', 'floor', 'pulse', 'compactness', 'volume']) {
-    $(`${id}-value`).textContent = Number($(id).value).toFixed(id === 'compactness' ? 0 : 2);
+  opts.merge = Number($('merge').value);
+  for (const id of ['spread', 'floor', 'pulse', 'compactness', 'volume', 'merge']) {
+    $(`${id}-value`).textContent = Number($(id).value).toFixed(id === 'compactness' || id === 'merge' ? 0 : 2);
   }
   if (pipeline) pipeline.slic.compactness = Number($('compactness').value);
   audio.setVolume(Number($('volume').value));
@@ -64,7 +71,9 @@ function buildPipeline(aspect) {
   view.height = height;
   depthView.width = width;
   depthView.height = height;
-  const scale = Math.max(1, Math.round((window.devicePixelRatio || 1) * 4));
+  // Big enough for round dots, not so big that a phone has to clear millions
+  // of pixels every frame.
+  const scale = Math.max(2, Math.min(6, Math.round((window.devicePixelRatio || 1) * 3)));
   overlay.width = width * scale;
   overlay.height = height * scale;
   $('stage').style.aspectRatio = `${width} / ${height}`;
@@ -75,6 +84,9 @@ function buildPipeline(aspect) {
     slic,
     frame: makeFrame(n),
     features: makeFeatures(slic.K),
+    motion: new EgoMotion(width, height),
+    groups: makeGroups(slic.K),
+    level: { scale: 0 },
     texture: new Float32Array(n),
     scratch: new Float32Array(n),
     nearness: new Float32Array(n),
@@ -96,6 +108,7 @@ async function start() {
     readControls();
     running = true;
     startedAt = performance.now();
+    lastFrame = 0;
     stats = { frames: 0, visionMs: 0, since: startedAt };
     $('toggle').textContent = 'Stop';
     setStatus('Running');
@@ -154,6 +167,9 @@ function currentDepth() {
 
 function tick(now) {
   if (!running) return;
+  requestAnimationFrame(tick);
+  if (now - lastFrame < FRAME_MS - 4) return;
+  lastFrame = now;
   const p = pipeline;
   const began = performance.now();
 
@@ -175,8 +191,10 @@ function tick(now) {
 
   const labels = p.slic.step(p.frame.L, p.frame.A, p.frame.B, nearness);
   textureMap(p.frame.L, p.width, p.height, 2, p.scratch, p.texture);
-  extractFeatures(p.features, p.frame, labels, p.texture, depth, p.width, p.height);
-  mapVoices(p.features, p.width, p.height, opts, p.params, p.positions);
+  const residual = p.motion.step(p.frame.L, p.frame.A, p.frame.B);
+  extractFeatures(p.features, p.frame, labels, p.texture, depth, p.width, p.height, residual);
+  const voices = groupPatches(p.features, labels, p.width, p.height, opts.merge, p.groups);
+  mapVoices(voices, p.width, p.height, opts, p.params, p.positions, p.level);
   audio.update(p.params, p.positions);
 
   stats.visionMs += performance.now() - began;
@@ -184,23 +202,27 @@ function tick(now) {
 
   draw(image, labels, nearness);
   if (now - stats.since > 500) report(now);
-  requestAnimationFrame(tick);
 }
 
 function draw(image, labels, nearness) {
   const p = pipeline;
   const { width, height } = p;
   const data = image.data;
+  const leader = p.groups.leader;
 
   if ($('borders').checked) {
     for (let y = 0; y < height - 1; y++) {
       for (let x = 0; x < width - 1; x++) {
         const i = y * width + x;
-        if (labels[i] !== labels[i + 1] || labels[i] !== labels[i + width]) {
-          data[i * 4] = 255;
-          data[i * 4 + 1] = 255;
-          data[i * 4 + 2] = 255;
-        }
+        if (labels[i] === labels[i + 1] && labels[i] === labels[i + width]) continue;
+        // Bright between two voices, faint between two superpixels that
+        // play as one.
+        const own = leader[labels[i]];
+        const split = own !== leader[labels[i + 1]] || own !== leader[labels[i + width]];
+        const mix = split ? 1 : 0.18;
+        data[i * 4] += (255 - data[i * 4]) * mix;
+        data[i * 4 + 1] += (255 - data[i * 4 + 1]) * mix;
+        data[i * 4 + 2] += (255 - data[i * 4 + 2]) * mix;
       }
     }
   }
@@ -221,7 +243,7 @@ function draw(image, labels, nearness) {
 
   // One dot per voice. Size is how loud it is right now.
   const scale = overlay.width / width;
-  const f = p.features;
+  const f = p.groups.features;
   const loudest = voiceLevel(f.K);
   overlayCtx.clearRect(0, 0, overlay.width, overlay.height);
   for (let k = 0; k < f.K; k++) {
@@ -245,10 +267,10 @@ function report(now) {
   const parts = [
     `${fps.toFixed(0)} fps`,
     `${vision.toFixed(1)} ms per frame`,
-    `${pipeline.slic.K} voices`,
+    `${pipeline.groups.count} voices from ${pipeline.slic.K} superpixels`,
     `${pipeline.width}×${pipeline.height}`,
   ];
-  if (mono.running) parts.push(`depth ${mono.ms.toFixed(0)} ms (${mono.device})`);
+  if (mono.running) parts.push(`depth ${mono.ms.toFixed(0)} ms (${mono.device}, ${mono.size} px)`);
   $('stats').textContent = parts.join(' · ');
   const [left, right] = audio.levels();
   $('meter-left').style.width = `${Math.min(100, left * 400)}%`;
@@ -278,7 +300,7 @@ $('source').addEventListener('change', restart);
 $('superpixels').addEventListener('change', restart);
 $('depth').addEventListener('change', syncDepth);
 $('panning').addEventListener('change', () => audio.setPanning($('panning').value));
-for (const id of ['spread', 'floor', 'pulse', 'compactness', 'volume']) {
+for (const id of ['spread', 'floor', 'pulse', 'compactness', 'volume', 'merge']) {
   $(id).addEventListener('input', readControls);
 }
 readControls();

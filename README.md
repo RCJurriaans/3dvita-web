@@ -24,13 +24,14 @@ npm test
 
 ## How it works
 
-Same pipeline as the thesis, five steps:
+Same pipeline as the thesis, with one step added (4):
 
 1. Grab a frame and shrink it to 160 pixels wide.
 2. Cut it into superpixels (SLIC), patches of similar colour.
 3. Describe every superpixel: colour, saturation, lightness, texture, depth.
-4. Turn that description into a sound.
-5. Place the sound where the superpixel is, in 3D, over headphones (HRTF).
+4. Join neighbouring superpixels that are the same thing, so one thing is one voice.
+5. Turn that description into a sound.
+6. Place the sound where the thing is, in 3D, over headphones (HRTF).
 
 The mapping from picture to sound is still the one from the thesis:
 
@@ -73,11 +74,25 @@ Keeping the centres has a second effect that matters more than the speed. Superp
 
 Twenty drones at once is a wall of chord. The subjects in 2014 worked this out themselves: around the fourth trial they all stopped listening for "the red sound" and started listening for contrast and change. So that is what the system does now. A patch that looks like the rest of the view and does not change fades to a floor, the way a sense adapts. A patch that stands out or changes gets loud. The centre of the view is a bit louder than the edges.
 
+**A camera that moves**
+
+Loudness follows change, and a camera in your hand changes everything all the time. Turn it and every patch got loud at once. So every frame it first works out how far the whole picture shifted, lays the previous frame on top with that shift, and only what still differs counts as change. Whatever all patches still have in common after that (rolling, zooming, the exposure jumping) is taken out too. Something that moves while you turn is still heard.
+
+**One voice per thing**
+
+A red wall is eight superpixels. Eight voices playing the same note from eight directions say no more than one voice in the middle, and they drown out the rest. Neighbouring superpixels with the same colour, the same colour votes, the same texture and the same distance now play as one voice. A patch of wall with a small green ball in it does not merge: its mean colour hides the ball, its colour votes do not. The Merge slider sets how alike they have to be, 0 turns it off.
+
+**About the same volume, whatever happens**
+
+One red ball in an empty room and a busy street used to differ by a factor of ten. Now the voices together always add up to about the same level. Too much is turned down at once, too little is turned up slowly and at most to double, so silence stays quiet. There is still a limiter behind it.
+
 **Depth without a Kinect**
 
 A webcam has no depth sensor. The replacement is [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) (the small one), which estimates depth from a single image and runs in the browser on WebGPU. It runs in its own loop, slower than the colour pipeline, and the colour pipeline reads the latest map.
 
 The catch is that it gives relative depth. It knows what is in front of what, not how many metres away it is. So the nearest thing in view always counts as near.
+
+There is a version of the same model that answers in metres, and the code is ready for it (`MODELS` in `src/depth.js`). But nobody I would trust has published it in a form the browser can run. The only one around is a conversion by a single person. So for now it stays relative.
 
 I looked at background versus foreground detection as well. It needs a camera that stands still, and this one is on your head, so that does not work.
 
@@ -91,12 +106,21 @@ One difference with 2014: you get to see how far off you were after every trial.
 
 ## Is the browser fast enough?
 
-Yes. On my MacBook the whole vision pipeline takes 2 to 3 ms per frame for 20 superpixels. The depth model takes around 80 ms per depth frame on WebGPU, so roughly 12 depth updates per second next to full-rate colour.
+On a laptop, yes. On my MacBook the whole vision pipeline takes 2 to 6 ms per frame for 20 superpixels. The depth model takes around 75 ms per depth frame on WebGPU, so roughly 13 depth updates per second next to full-rate colour.
+
+On my phone the first version was a bit laggy. Three things were done about that:
+
+- The depth model runs in a worker. It used to run next to the camera loop, and for as long as one depth frame took, nothing else moved.
+- The model looks at a smaller picture on a phone, and goes smaller by itself when a run takes more than a quarter of a second. On my laptop the first step down takes it from 75 to 40 ms.
+- The camera loop is capped at 30 frames a second. A 120 Hz screen had it analyse every camera frame four times.
+
+The line under the Start button says how it is doing: frames per second, milliseconds per frame, and how long and on what the depth model runs.
 
 ## What is not done
 
-- I have not tested it with a real camera yet, only with the test scene. The depth model was run by hand on a frame of the test scene, not as part of the live camera loop.
-- Not tried on a phone.
+- The changes for the phone are not tried on a phone yet.
+- The tests for a moving camera use a picture that slides sideways. A real hand also rolls and tilts.
+- Depth in metres, see above.
 - Nobody has listened to it with the 2014 experiments in mind. The numbers say left is left and near is loud. Whether it feels like something is there is a different question.
 - White balance. Warm room light pushes everything towards red and yellow, which made the 2014 experiment harder than it had to be.
 
@@ -110,9 +134,12 @@ src/experiment.js       the location task
 src/color.js            sRGB to OKLab and HSV, hue to note bins
 src/slic.js             superpixels
 src/features.js         features per superpixel
+src/motion.js           the camera's own movement, and what changed besides it
+src/groups.js           superpixels that are one thing play as one voice
 src/mapping.js          features to sound and position
 src/synth-worklet.js    the synth, on the audio thread
 src/audio.js            Web Audio graph, HRTF panners
 src/depth.js            depth from one camera
+src/depth-worker.js     the depth model, off the main thread
 test/                   node tests for the vision and mapping code
 ```

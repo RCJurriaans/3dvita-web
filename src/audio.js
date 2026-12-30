@@ -1,6 +1,8 @@
 // Web Audio graph: synth worklet -> one HRTF panner per voice -> limiter.
 // The browser's PannerNode does what OpenAL Soft did in 2014.
 
+import { ROLLOFF } from './mapping.js';
+
 export class AudioEngine {
   constructor() {
     this.context = null;
@@ -60,7 +62,7 @@ export class AudioEngine {
         panningModel: panning,
         distanceModel: 'inverse',
         refDistance: 1,
-        rolloffFactor: 0.6,
+        rolloffFactor: ROLLOFF,
         maxDistance: 20,
         positionZ: -2,
       });

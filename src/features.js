@@ -27,6 +27,8 @@ export function makeFeatures(K) {
     texCount: new Float32Array(K),
     invDepth: new Float32Array(K),
     depthCount: new Float32Array(K),
+    moved: new Float32Array(K),
+    sorted: new Float32Array(K),
   };
 }
 
@@ -59,7 +61,10 @@ function clamp(v, lo, hi) {
 }
 
 // depth: Float32Array in metres per pixel, or null.
-export function extractFeatures(f, frame, labels, texture, depth, width, height) {
+// residual: change per pixel with the camera's own movement taken out (see
+// motion.js), or null to compare the mean colour of each patch with the
+// previous frame.
+export function extractFeatures(f, frame, labels, texture, depth, width, height, residual = null) {
   const { K } = f;
   const { L, A, B, H, S, V } = frame;
   f.count.fill(0);
@@ -76,6 +81,7 @@ export function extractFeatures(f, frame, labels, texture, depth, width, height)
   f.texCount.fill(0);
   f.invDepth.fill(0);
   f.depthCount.fill(0);
+  f.moved.fill(0);
 
   let i = 0;
   for (let y = 0; y < height; y++) {
@@ -98,6 +104,7 @@ export function extractFeatures(f, frame, labels, texture, depth, width, height)
       f.chroma[k] += weight;
       f.saturation[k] += S[i] * V[i];
       f.valueSum[k] += V[i];
+      if (residual) f.moved[k] += residual[i];
 
       // Superpixel borders sit on image edges. Leaving them out keeps object
       // outlines from counting as texture.
@@ -120,6 +127,21 @@ export function extractFeatures(f, frame, labels, texture, depth, width, height)
     }
   }
 
+  // Rolling the camera, zooming or the exposure changing moves every patch a
+  // bit, and the shift in motion.js does not explain that. What every patch
+  // has in common is not news, so the median is taken out.
+  let common = 0;
+  if (residual) {
+    let filled = 0;
+    for (let k = 0; k < K; k++) {
+      if (f.count[k] > 0) f.sorted[filled++] = f.moved[k] / f.count[k];
+    }
+    if (filled > 0) {
+      const sorted = f.sorted.subarray(0, filled).sort();
+      common = sorted[filled >> 1];
+    }
+  }
+
   for (let k = 0; k < K; k++) {
     const n = f.count[k];
     if (n === 0) {
@@ -139,7 +161,9 @@ export function extractFeatures(f, frame, labels, texture, depth, width, height)
     f.depth[k] = f.depthCount[k] > 0 ? f.depthCount[k] / f.invDepth[k] : NaN;
 
     let moved = 0;
-    if (f.hasPrev) {
+    if (residual) {
+      moved = Math.max(0, f.moved[k] / n - common);
+    } else if (f.hasPrev) {
       const dl = f.L[k] - f.prevL[k];
       const da = f.A[k] - f.prevA[k];
       const db = f.B[k] - f.prevB[k];

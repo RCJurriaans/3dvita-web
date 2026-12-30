@@ -30,6 +30,8 @@ export const DEFAULTS = {
   pulse: 0.3, // depth of the distance pulse
   flatDepth: 2, // metres, used when there is no depth
   noteThreshold: 0.15,
+  merge: 7, // colour distance under which neighbouring patches play as one voice
+  loudness: 0.3, // what all voices together add up to, see the end of mapVoices
 };
 
 // Gain of a voice at full salience. More voices, quieter each.
@@ -66,7 +68,8 @@ export function position(x, y, depth, width, height, opts, out) {
 }
 
 // Fills params (K * PARAMS) and positions (K * 3).
-export function mapVoices(f, width, height, opts, params, positions) {
+// state: { scale } kept between frames by the caller, for the overall level.
+export function mapVoices(f, width, height, opts, params, positions, state = null) {
   const { K } = f;
   const pos = [0, 0, 0];
 
@@ -90,6 +93,7 @@ export function mapVoices(f, width, height, opts, params, positions) {
   const expected = total / K;
   const corner = Math.hypot(width / 2, height / 2);
   const level = voiceLevel(K);
+  let power = 0;
 
   for (let k = 0; k < K; k++) {
     const p = k * PARAMS;
@@ -139,8 +143,8 @@ export function mapVoices(f, width, height, opts, params, positions) {
     const r = Math.hypot(f.x[k] - width / 2, f.y[k] - height / 2) / corner;
     const fovea = 1 - opts.fovea * r * r;
     // Bigger patches are a bit louder, but a small object is never punished
-    // for being small.
-    const area = Math.sqrt(Math.max(1, Math.min(2, f.count[k] / expected)));
+    // for being small. A group of merged patches counts as one big patch.
+    const area = Math.sqrt(Math.max(1, Math.min(4, f.count[k] / expected)));
     params[p + P_GAIN] = level * (opts.floor + (1 - opts.floor) * salience) * fovea * area;
 
     // Depth -> position, and a pulse that speeds up as things get closer.
@@ -159,5 +163,37 @@ export function mapVoices(f, width, height, opts, params, positions) {
     positions[k * 3] = pos[0];
     positions[k * 3 + 1] = pos[1];
     positions[k * 3 + 2] = pos[2];
+
+    // What reaches the ears: the panner makes far voices quieter.
+    const heard = params[p + P_GAIN] * distanceGain(depth);
+    power += heard * heard;
   }
+
+  // Keep the total about the same, however much is going on. One red ball in
+  // an empty room and a busy street should not differ by a factor of ten: the
+  // street would be overwhelming and the ball hard to hear. Voices are not in
+  // step with each other, so their powers add up, not their gains.
+  //
+  // A scene with too much in it is always brought down to the target. A quiet
+  // scene is only brought up to twice its level, so silence stays quiet.
+  const loudness = Math.sqrt(power);
+  const target = opts.loudness ?? DEFAULTS.loudness;
+  const wanted = target / Math.max(loudness, target / 2);
+  let scale = wanted;
+  if (state) {
+    // Down at once, up slowly. The synth glides to a new gain in 60 ms, so
+    // turning down at once does not click, and a sudden busy scene never gets
+    // through at full level.
+    if (!(state.scale > 0) || wanted < state.scale) state.scale = wanted;
+    else state.scale += (wanted - state.scale) * 0.08;
+    scale = state.scale;
+    state.loudness = loudness * scale;
+  }
+  for (let k = 0; k < K; k++) params[k * PARAMS + P_GAIN] *= scale;
+}
+
+// The distance model of the panners in audio.js.
+export const ROLLOFF = 0.6;
+export function distanceGain(depth) {
+  return 1 / (1 + ROLLOFF * (Math.max(1, depth) - 1));
 }
