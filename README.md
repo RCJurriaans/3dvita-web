@@ -90,9 +90,9 @@ One red ball in an empty room and a busy street used to differ by a factor of te
 
 A webcam has no depth sensor. The replacement is [Depth Anything V2](https://github.com/DepthAnything/Depth-Anything-V2) (the small one), which estimates depth from a single image and runs in the browser on WebGPU. It runs in its own loop, slower than the colour pipeline, and the colour pipeline reads the latest map.
 
-The catch is that it gives relative depth. It knows what is in front of what, not how many metres away it is. So the nearest thing in view always counts as near.
+The first version used the model that gives relative depth. It knows what is in front of what, not how many metres away it is, so the nearest thing in view always counted as near. A wall at 2 m sounded far until you looked at an empty room, and then it sounded close.
 
-There is a version of the same model that answers in metres, and the code is ready for it (`MODELS` in `src/depth.js`). But nobody I would trust has published it in a form the browser can run. The only one around is a conversion by a single person. So for now it stays relative.
+It now uses the version that answers in metres (the indoor one, trained up to 20 m). There is no official build of that model for the browser, so I converted the official weights myself with `tools/convert-metric-depth.py`. The result is in `models/`, 50 MB at half precision. Compared with the original at four picture sizes it differs by about a millimetre. If a device cannot load it, the relative model is the fallback.
 
 I looked at background versus foreground detection as well. It needs a camera that stands still, and this one is on your head, so that does not work.
 
@@ -106,7 +106,7 @@ One difference with 2014: you get to see how far off you were after every trial.
 
 ## Is the browser fast enough?
 
-On a laptop, yes. On my MacBook the whole vision pipeline takes 2 to 6 ms per frame for 20 superpixels. The depth model takes around 75 ms per depth frame on WebGPU, so roughly 13 depth updates per second next to full-rate colour.
+On a laptop, yes. On my MacBook the whole vision pipeline takes 2 to 6 ms per frame for 20 superpixels. The depth model takes 55 to 80 ms per depth frame on WebGPU, so roughly 15 depth updates per second next to full-rate colour. Without WebGPU it is about half a second per depth frame, on the smallest picture.
 
 On my phone the first version was a bit laggy. Three things were done about that:
 
@@ -120,7 +120,7 @@ The line under the Start button says how it is doing: frames per second, millise
 
 - The changes for the phone are not tried on a phone yet.
 - The tests for a moving camera use a picture that slides sideways. A real hand also rolls and tilts.
-- Depth in metres, see above.
+- Depth in metres is checked against the original model in numbers, not against a tape measure. The model is trained on indoor scenes, so outside it will be off.
 - Nobody has listened to it with the 2014 experiments in mind. The numbers say left is left and near is loud. Whether it feels like something is there is a different question.
 - White balance. Warm room light pushes everything towards red and yellow, which made the 2014 experiment harder than it had to be.
 
@@ -141,5 +141,7 @@ src/synth-worklet.js    the synth, on the audio thread
 src/audio.js            Web Audio graph, HRTF panners
 src/depth.js            depth from one camera
 src/depth-worker.js     the depth model, off the main thread
+models/                 the depth model in metres, converted from the official weights
+tools/                  the script that converted it
 test/                   node tests for the vision and mapping code
 ```

@@ -270,7 +270,7 @@ function report(now) {
     `${pipeline.groups.count} voices from ${pipeline.slic.K} superpixels`,
     `${pipeline.width}×${pipeline.height}`,
   ];
-  if (mono.running) parts.push(`depth ${mono.ms.toFixed(0)} ms (${mono.device}, ${mono.size} px)`);
+  if (mono.running) parts.push(`depth ${mono.ms.toFixed(0)} ms (${mono.metric ? 'metres' : 'relative'}, ${mono.device}, ${mono.size} px)`);
   $('stats').textContent = parts.join(' · ');
   const [left, right] = audio.levels();
   $('meter-left').style.width = `${Math.min(100, left * 400)}%`;

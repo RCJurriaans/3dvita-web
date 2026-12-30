@@ -15,6 +15,10 @@
 import { NEAR, FAR } from './mapping.js';
 
 export const MODELS = {
+  // The official Depth Anything V2 metric indoor model (small), converted to
+  // ONNX with tools/convert-metric-depth.py and served from this site, since
+  // there is no official browser build of it. Half precision, 50 MB.
+  metric: { model: 'depth-anything-v2-metric-indoor-small', metric: true, local: true, dtype: 'fp16' },
   relative: { model: 'onnx-community/depth-anything-v2-small', metric: false },
 };
 
@@ -35,8 +39,23 @@ export class MonoDepth {
     this.busy = false;
   }
 
-  async load(onStatus = () => {}, kind = 'relative') {
-    if (this.ready && this.kind === kind) return;
+  // Metres if the device can run that model, otherwise relative depth.
+  async load(onStatus = () => {}, kinds = ['metric', 'relative'], device = null) {
+    if (this.ready) return;
+    let failure = null;
+    for (const kind of kinds) {
+      try {
+        await this.loadOne(onStatus, kind, device);
+        return;
+      } catch (error) {
+        console.warn(`depth model "${kind}" did not load`, error);
+        failure = error;
+      }
+    }
+    throw failure;
+  }
+
+  async loadOne(onStatus, kind, device) {
     if (this.worker) this.worker.terminate();
     const config = MODELS[kind];
     this.kind = kind;
@@ -59,13 +78,13 @@ export class MonoDepth {
       };
       // A phone gets a smaller picture to look at from the start.
       const small = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 820;
-      this.worker.postMessage({ type: 'load', model: config.model, dtype: config.dtype, small });
+      this.worker.postMessage({ type: 'load', model: config.model, dtype: config.dtype, local: config.local, small, device });
     });
 
     this.worker.onmessage = (event) => this.receive(event.data);
     this.worker.onerror = (event) => this.fail(new Error(event.message || 'the depth worker stopped'));
     this.ready = true;
-    onStatus(`Depth model ready (${this.device})`);
+    onStatus(`Depth model ready (${this.metric ? 'metres' : 'relative'}, ${this.device})`);
   }
 
   // grab: returns a canvas with the current camera frame on it.

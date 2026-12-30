@@ -22,9 +22,14 @@ function setSize(index) {
   processor.size = { width: SIZES[size], height: SIZES[size] };
 }
 
-async function load({ model, dtype, small }) {
+// local: the model sits in this site's own models/ folder, not on the
+// Hugging Face hub.
+async function load({ model, dtype, small, local, device: only }) {
   lib = await import(LIBRARY);
-  const devices = self.navigator.gpu ? ['webgpu', 'wasm'] : ['wasm'];
+  lib.env.allowLocalModels = Boolean(local);
+  lib.env.allowRemoteModels = !local;
+  if (local) lib.env.localModelPath = new URL('../models/', import.meta.url).href;
+  const devices = only ? [only] : self.navigator.gpu ? ['webgpu', 'wasm'] : ['wasm'];
   let failure = null;
   for (const device of devices) {
     try {
